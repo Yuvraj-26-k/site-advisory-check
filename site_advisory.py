@@ -68,18 +68,34 @@ def main():
     parser.add_argument("url", nargs="?", help="HTTP(S) URL you are authorized to check")
     parser.add_argument("--json", action="store_true", help="Write a machine-readable report")
     args = parser.parse_args()
-    url = args.url
-    if not url and sys.stdin.isatty() and not args.json:
-        print("+------------------------------+\n|  SITE ADVISORY / NVD LOOKUP  |\n+------------------------------+")
-        url = input("Website URL: ").strip()
-    if not url:
+    if args.url:
+        return check(args.url, args.json)
+    if args.json or not sys.stdin.isatty():
         parser.error("provide a website URL")
+    print("+------------------------------+\n|  SITE ADVISORY / NVD LOOKUP  |\n+------------------------------+")
+    try:
+        while True:
+            choice = input("\n[1] Check a website  [0] Exit\n> ").strip()
+            if choice in {"", "0"}:
+                return 0
+            if choice != "1":
+                print("Choose 1 or 0.")
+                continue
+            url = input("Website URL (blank to go back): ").strip()
+            if url:
+                check(url, False)
+    except (EOFError, KeyboardInterrupt):
+        return 0
+
+
+def check(url, as_json):
     try:
         status, server = inspect_website(url)
         cpe = presented_cpe(server)
         matches = advisories(cpe) if cpe else []
     except (OSError, ValueError, KeyError) as exc:
-        parser.exit(1, f"site advisory check: {exc}\n")
+        print(f"site advisory check: {exc}", file=sys.stderr)
+        return 1
     report = {
         "http_status": status,
         "server_header": server,
@@ -87,7 +103,7 @@ def main():
         "assessment": "potential_matches" if matches else "no_matches" if cpe else "unassessed",
         "advisories": matches,
     }
-    if args.json:
+    if as_json:
         print(json.dumps(report, indent=2))
     else:
         print(f"HTTP {status} | Server header: {ascii(server)}")
@@ -101,4 +117,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
